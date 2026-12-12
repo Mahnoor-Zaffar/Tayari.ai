@@ -42,7 +42,6 @@ type UploadState = "idle" | "uploading" | "success" | "error";
 
 interface ResumeFile {
   file: File;
-  hash: string;
   progress: number;
   state: UploadState;
   resumeId?: string;
@@ -75,7 +74,6 @@ export const UploadsStep = memo(function UploadsStep({ className }: UploadsStepP
       if (file.size > MAX_FILE_SIZE) {
         setResumeFile({
           file,
-          hash: "",
           progress: 0,
           state: "error",
           error: "File exceeds 5MB limit",
@@ -87,7 +85,6 @@ export const UploadsStep = memo(function UploadsStep({ className }: UploadsStepP
       if (!isValidType) {
         setResumeFile({
           file,
-          hash: "",
           progress: 0,
           state: "error",
           error: "File content doesn't match its extension",
@@ -96,22 +93,15 @@ export const UploadsStep = memo(function UploadsStep({ className }: UploadsStepP
       }
 
       try {
-        const hash = await hashFile(file);
-        setResumeFile({ file, hash, progress: 0, state: "uploading" });
+        setResumeFile({ file, progress: 0, state: "uploading" });
 
-        const result = await uploadResumeMutation.mutateAsync({
-          original_filename: sanitizeFilename(file.name),
-          mime_type: file.type,
-          file_size: file.size,
-          file_hash: hash,
-        });
+        const result = await uploadResumeMutation.mutateAsync(file);
 
-        setResumeFile({ file, hash, progress: 100, state: "success", resumeId: result.id });
+        setResumeFile({ file, progress: 100, state: "success", resumeId: result.id });
         setValue("resume_id", result.id, { shouldDirty: true });
       } catch (err) {
         setResumeFile((prev) => ({
           file: prev?.file ?? file,
-          hash: prev?.hash ?? "",
           progress: 0,
           state: "error",
           error: err instanceof Error ? err.message : "Upload failed",
@@ -144,12 +134,7 @@ export const UploadsStep = memo(function UploadsStep({ className }: UploadsStepP
     if (!resumeFile) return;
     setResumeFile({ ...resumeFile, state: "uploading", progress: 0, error: undefined });
     try {
-      const result = await uploadResumeMutation.mutateAsync({
-        original_filename: sanitizeFilename(resumeFile.file.name),
-        mime_type: resumeFile.file.type,
-        file_size: resumeFile.file.size,
-        file_hash: resumeFile.hash,
-      });
+      const result = await uploadResumeMutation.mutateAsync(resumeFile.file);
       setResumeFile({ ...resumeFile, progress: 100, state: "success", resumeId: result.id });
       setValue("resume_id", result.id, { shouldDirty: true });
     } catch (err) {
@@ -199,15 +184,8 @@ export const UploadsStep = memo(function UploadsStep({ className }: UploadsStepP
       return;
     }
     try {
-      const hash = await hashFile(file);
       setJdFile({ file, state: "uploading" });
-      const result = await uploadJdMutation.mutateAsync({
-        source: "file",
-        original_filename: sanitizeFilename(file.name),
-        mime_type: file.type,
-        file_size: file.size,
-        file_hash: hash,
-      });
+      const result = await uploadJdMutation.mutateAsync({ source: "file", file });
       setJdFile({ file, state: "success", jdId: result.id });
       setValue("job_description_id", result.id, { shouldDirty: true });
     } catch (err) {
@@ -528,13 +506,6 @@ export const UploadsStep = memo(function UploadsStep({ className }: UploadsStepP
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 
-async function hashFile(file: File): Promise<string> {
-  const buffer = await file.arrayBuffer();
-  const hashBuffer = await crypto.subtle.digest("SHA-256", buffer);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
@@ -548,13 +519,6 @@ async function checkMagicNumber(file: File, expectedMime: string): Promise<boole
   const slice = await file.slice(0, sig.length).arrayBuffer();
   const bytes = new Uint8Array(slice);
   return sig.every((byte, i) => bytes[i] === byte);
-}
-
-function sanitizeFilename(name: string): string {
-  return name
-    .replace(/[/\\]/g, "_")
-    .replace(/[\0-\x1f]/g, "")
-    .slice(0, 255);
 }
 
 function sanitizeText(text: string): string {

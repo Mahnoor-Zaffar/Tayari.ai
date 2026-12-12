@@ -17,16 +17,20 @@ Endpoints:
 
 from __future__ import annotations
 
+import hashlib
+import mimetypes
 import re
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 from fastapi.responses import Response
+from pydantic import ValidationError as PydanticValidationError
 
-from core.errors import NotFoundError, success_response
+from core.errors import NotFoundError, ValidationError, success_response
 from features.auth.guard import CurrentUser, get_current_user
 from features.interview.dependencies import get_interview_service
 from features.interview.schemas import (
+    MAX_UPLOAD_SIZE,
     CreateInterviewRequest,
     CreateTemplateRequest,
     DeviceCheckRequest,
@@ -39,6 +43,29 @@ router = APIRouter(tags=["interviews"])
 
 _CRLF_RE = re.compile(r"[\r\n\0\x00-\x1f]")
 _DISPOSITION_NAME_RE = re.compile(r'["\\;]')
+
+
+async def _read_upload(upload: UploadFile) -> bytes:
+    """Read at most ``MAX_UPLOAD_SIZE`` bytes, rejecting empty/oversize files."""
+    content = await upload.read(MAX_UPLOAD_SIZE + 1)
+    if not content:
+        raise ValidationError("Uploaded file is empty")
+    if len(content) > MAX_UPLOAD_SIZE:
+        raise ValidationError("File exceeds 5MB limit")
+    return content
+
+
+def _upload_mime(upload: UploadFile) -> str:
+    return upload.content_type or mimetypes.guess_type(upload.filename or "")[0] or "application/octet-stream"
+
+
+def _upload_hash(content: bytes) -> str:
+    return hashlib.sha256(content).hexdigest()
+
+
+def _validation_message(exc: PydanticValidationError) -> str:
+    errors = exc.errors()
+    return str(errors[0].get("msg", "Invalid upload")) if errors else "Invalid upload"
 
 
 def _safe_disposition_filename(filename: str) -> str:
@@ -154,14 +181,25 @@ async def get_interview_options(
 @router.post(
     "/interviews/upload-resume",
     status_code=201,
-    summary="Upload resume metadata",
-    description="Validate and store resume file metadata.  De-duplicates by content hash.",
+    summary="Upload resume",
+    description="Validate, store, and parse a PDF or DOCX resume.  De-duplicates by content hash.",
 )
 async def upload_resume(
-    request: UploadResumeRequest,
+    file: UploadFile = File(...),
     current_user: CurrentUser = Depends(get_current_user),
     service: InterviewService = Depends(get_interview_service),
 ) -> dict:
+    content = await _read_upload(file)
+    try:
+        request = UploadResumeRequest(
+            original_filename=file.filename or "resume",
+            mime_type=_upload_mime(file),
+            file_size=len(content),
+            file_hash=_upload_hash(content),
+            content=content,
+        )
+    except PydanticValidationError as exc:
+        raise ValidationError(_validation_message(exc)) from exc
     result = await service.upload_resume(current_user.id, request)
     return success_response(result.model_dump(mode="json"))
 
@@ -212,13 +250,32 @@ async def parse_resume(
     "/interviews/upload-job-description",
     status_code=201,
     summary="Upload job description",
-    description="Accept raw text, PDF, or DOCX job description.  Stores parsed content.",
+    description="Accept raw text, PDF, TXT, or DOCX job description.  Stores parsed content.",
 )
 async def upload_job_description(
-    request: UploadJobDescriptionRequest,
+    source: str = Form("text"),
+    raw_text: str | None = Form(None),
+    file: UploadFile | None = File(None),
     current_user: CurrentUser = Depends(get_current_user),
     service: InterviewService = Depends(get_interview_service),
 ) -> dict:
+    try:
+        if source == "file":
+            if file is None:
+                raise ValidationError("A file is required when source is 'file'.")
+            content = await _read_upload(file)
+            request = UploadJobDescriptionRequest(
+                source="file",
+                original_filename=file.filename or "job-description",
+                mime_type=_upload_mime(file),
+                file_size=len(content),
+                file_hash=_upload_hash(content),
+                content=content,
+            )
+        else:
+            request = UploadJobDescriptionRequest(source="text", raw_text=raw_text)
+    except PydanticValidationError as exc:
+        raise ValidationError(_validation_message(exc)) from exc
     result = await service.upload_job_description(current_user.id, request)
     return success_response(result.model_dump(mode="json"))
 

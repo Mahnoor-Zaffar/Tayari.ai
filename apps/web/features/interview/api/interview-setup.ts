@@ -88,21 +88,22 @@ export const interviewSetupApi = {
   createInterview: (data: Record<string, unknown>) =>
     api.post<InterviewResponse>("/interviews", data),
 
-  uploadResume: (data: {
-    original_filename: string;
-    mime_type: string;
-    file_size: number;
-    file_hash: string;
-  }) => api.post<ResumeUploadResult>("/interviews/upload-resume", data),
+  uploadResume: (file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return api.postForm<ResumeUploadResult>("/interviews/upload-resume", form);
+  },
 
-  uploadJobDescription: (data: {
-    source: "text" | "file";
-    raw_text?: string;
-    original_filename?: string;
-    mime_type?: string;
-    file_size?: number;
-    file_hash?: string;
-  }) => api.post<JobDescriptionUploadResult>("/interviews/upload-job-description", data),
+  uploadJobDescription: (data: { source: "text" | "file"; raw_text?: string; file?: File }) => {
+    const form = new FormData();
+    form.append("source", data.source);
+    if (data.source === "file" && data.file) {
+      form.append("file", data.file);
+    } else {
+      form.append("raw_text", data.raw_text ?? "");
+    }
+    return api.postForm<JobDescriptionUploadResult>("/interviews/upload-job-description", form);
+  },
 
   deviceCheck: (data: {
     microphone: boolean;

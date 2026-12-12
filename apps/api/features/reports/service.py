@@ -6,6 +6,7 @@ import logging
 from uuid import UUID
 
 from ai.gateway import get_model_gateway
+from core.errors import ConflictError
 from evaluation.pipeline import EvaluationPipeline
 from features.interview.repository import InterviewRepository
 from features.reports.repository import EvaluationRepository
@@ -32,8 +33,15 @@ class EvaluationService:
     async def evaluate_interview(self, interview_id: UUID, user_id: UUID) -> dict:
         """Run the full evaluation pipeline for an interview.
 
-        Collects all data, runs the pipeline, persists results.
+        Collects all data, runs the pipeline, persists results.  Returns an
+        existing evaluation instead of paying for the pipeline again.
         """
+        existing = await self._eval_repo.get_evaluation(interview_id, user_id)
+        if existing is not None:
+            if existing.status in ("pending", "running"):
+                raise ConflictError("Evaluation already in progress")
+            return self._serialize_evaluation(existing)
+
         interview = await self._interview_repo.get_interview_by_id(interview_id, user_id)
         if interview is None:
             raise ValueError("Interview not found")
@@ -89,8 +97,13 @@ class EvaluationService:
         evaluation = await self._eval_repo.get_evaluation(interview_id, user_id)
         if evaluation is None:
             return None
+        return self._serialize_evaluation(evaluation)
+
+    @staticmethod
+    def _serialize_evaluation(evaluation) -> dict:
         return {
             "id": str(evaluation.id),
+            "evaluation_id": str(evaluation.id),
             "interview_id": str(evaluation.interview_id),
             "overall_score": evaluation.overall_score,
             "hire_verdict": evaluation.hire_verdict,

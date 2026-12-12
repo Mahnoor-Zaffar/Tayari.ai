@@ -6,6 +6,7 @@ Spaces).  Falls back to local filesystem when ``STORAGE_ENDPOINT`` is empty.
 
 from __future__ import annotations
 
+import asyncio
 import io
 import logging
 from pathlib import Path
@@ -147,7 +148,8 @@ class StorageService:
     async def _store_s3(self, key: str, content: bytes, content_type: str) -> str:
         try:
             buf = io.BytesIO(content)
-            self._client.upload_fileobj(
+            await asyncio.to_thread(
+                self._client.upload_fileobj,
                 buf,
                 self._bucket,
                 key,
@@ -162,7 +164,7 @@ class StorageService:
     async def _retrieve_s3(self, key: str) -> bytes | None:
         try:
             buf = io.BytesIO()
-            self._client.download_fileobj(self._bucket, key, buf)
+            await asyncio.to_thread(self._client.download_fileobj, self._bucket, key, buf)
             return buf.getvalue()
         except Exception as exc:
             if "404" in str(exc) or "Not Found" in str(exc):
@@ -172,7 +174,7 @@ class StorageService:
 
     async def _delete_s3(self, key: str) -> None:
         try:
-            self._client.delete_object(Bucket=self._bucket, Key=key)
+            await asyncio.to_thread(self._client.delete_object, Bucket=self._bucket, Key=key)
         except Exception as exc:
             log.warning("S3 delete failed for key=%s: %s", key, exc)
 
@@ -181,8 +183,8 @@ class StorageService:
     async def _store_local(self, key: str, content: bytes) -> str:
         path = UPLOAD_DIR / key
         try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(content)
+            await asyncio.to_thread(path.parent.mkdir, parents=True, exist_ok=True)
+            await asyncio.to_thread(path.write_bytes, content)
             log.debug("Stored local: %s", path)
             return str(path)
         except OSError as exc:
@@ -194,7 +196,7 @@ class StorageService:
         if not path.exists():
             return None
         try:
-            return path.read_bytes()
+            return await asyncio.to_thread(path.read_bytes)
         except OSError as exc:
             log.error("Local read failed for key=%s: %s", key, exc)
             raise LocalStorageError(str(exc)) from exc
@@ -203,7 +205,7 @@ class StorageService:
         path = UPLOAD_DIR / key
         try:
             if path.exists():
-                path.unlink()
+                await asyncio.to_thread(path.unlink)
         except OSError as exc:
             log.warning("Local delete failed for key=%s: %s", key, exc)
 

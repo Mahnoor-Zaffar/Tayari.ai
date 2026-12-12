@@ -16,6 +16,7 @@ Security:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import shlex
@@ -201,7 +202,8 @@ class Sandbox:
 
             start = time.time()
             try:
-                proc = subprocess.run(
+                proc = await asyncio.to_thread(
+                    subprocess.run,
                     cmd,
                     input=test_input,
                     capture_output=True,
@@ -263,7 +265,8 @@ class Sandbox:
                 )
                 start = time.time()
                 try:
-                    proc = subprocess.run(
+                    proc = await asyncio.to_thread(
+                        subprocess.run,
                         compile_parts,
                         capture_output=True,
                         text=True,
@@ -289,7 +292,8 @@ class Sandbox:
             )
             start = time.time()
             try:
-                proc = subprocess.run(
+                proc = await asyncio.to_thread(
+                    subprocess.run,
                     run_parts,
                     input=test_input,
                     capture_output=True,

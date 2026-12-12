@@ -30,12 +30,8 @@ export function useCreateInterview() {
 }
 
 export function useUploadResume() {
-  return useMutation<
-    ResumeUploadResult,
-    Error,
-    { original_filename: string; mime_type: string; file_size: number; file_hash: string }
-  >({
-    mutationFn: (data) => interviewSetupApi.uploadResume(data),
+  return useMutation<ResumeUploadResult, Error, File>({
+    mutationFn: (file) => interviewSetupApi.uploadResume(file),
   });
 }
 
@@ -46,10 +42,7 @@ export function useUploadJobDescription() {
     {
       source: "text" | "file";
       raw_text?: string;
-      original_filename?: string;
-      mime_type?: string;
-      file_size?: number;
-      file_hash?: string;
+      file?: File;
     }
   >({
     mutationFn: (data) => interviewSetupApi.uploadJobDescription(data),

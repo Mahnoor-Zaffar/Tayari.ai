@@ -81,12 +81,17 @@ class CreateInterviewRequest(BaseModel):
 
 
 class UploadResumeRequest(BaseModel):
-    """POST /interviews/upload-resume body (metadata only; file sent as multipart)."""
+    """Resume upload payload built from the multipart route.
+
+    ``content`` carries the raw bytes for server-side validation, hashing,
+    storage, and text extraction; it is excluded from serialization.
+    """
 
     original_filename: str = Field(min_length=1, max_length=255)
     mime_type: str
     file_size: int = Field(ge=1, le=MAX_UPLOAD_SIZE)
     file_hash: str = Field(min_length=32, max_length=64)
+    content: bytes = Field(default=b"", exclude=True)
 
     @field_validator("mime_type")
     @classmethod
@@ -102,9 +107,10 @@ class UploadResumeRequest(BaseModel):
 
 
 class UploadJobDescriptionRequest(BaseModel):
-    """POST /interviews/upload-job-description body.
+    """Job description upload payload built from the multipart route.
 
-    Accepts either raw text or an uploaded file (hash reference).
+    Accepts either raw text or a file.  ``content`` carries the raw bytes and
+    is excluded from serialization.
     """
 
     source: Literal["text", "file"] = "text"
@@ -113,6 +119,7 @@ class UploadJobDescriptionRequest(BaseModel):
     mime_type: str | None = None
     file_size: int | None = Field(None, ge=1, le=MAX_UPLOAD_SIZE)
     file_hash: str | None = Field(None, min_length=32, max_length=64)
+    content: bytes = Field(default=b"", exclude=True)
 
     @field_validator("file_hash")
     @classmethod

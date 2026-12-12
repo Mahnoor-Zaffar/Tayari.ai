@@ -10,11 +10,13 @@ The service:
 from __future__ import annotations
 
 import hashlib
+from pathlib import PurePath
 from uuid import UUID
 
 from core.config import settings
 from core.errors import ConflictError, NotFoundError, ValidationError
 from core.storage import get_storage_service
+from features.interview.extraction import content_matches_type, extract_text
 from features.interview.models import Interview as InterviewORM
 from features.interview.repository import InterviewRepository
 from features.interview.schemas import (
@@ -195,10 +197,10 @@ class InterviewService:
     # ── Upload Resume ─────────────────────────────────────────────────────
 
     async def upload_resume(self, user_id: UUID, request: UploadResumeRequest) -> ResumeResponse:
-        """Validate and store resume metadata.  De-duplicates by file hash.
+        """Validate, store, and parse a resume.  De-duplicates by content hash.
 
-        The actual file bytes are uploaded directly to S3/R2 via a presigned
-        URL (Sprint 5+).  This endpoint only stores the metadata.
+        The route supplies the raw bytes; the request hash is recomputed from
+        them so a client cannot point a row at a key it does not own.
         """
         from features.interview.schemas import ALLOWED_MIME_RESUME
 
@@ -207,7 +209,10 @@ class InterviewService:
                 f"Unsupported file type: {request.mime_type}. Allowed: PDF, DOCX.",
             )
 
-        existing = await self._repo.find_resume_by_hash(user_id, request.file_hash)
+        content = request.content if isinstance(getattr(request, "content", None), bytes) else b""
+        file_hash = hashlib.sha256(content).hexdigest() if content else request.file_hash
+
+        existing = await self._repo.find_resume_by_hash(user_id, file_hash)
         if existing is not None:
             return ResumeResponse(
                 id=existing.id,
@@ -218,15 +223,26 @@ class InterviewService:
                 created_at=existing.created_at,
             )
 
-        storage_path = f"uploads/{user_id}/resumes/{request.file_hash}"
+        parsed_content = ""
+        if content:
+            if not content_matches_type(content, request.mime_type, request.original_filename):
+                raise ValidationError("File content does not match its declared type.")
+            suffix = PurePath(request.original_filename).suffix.lower()
+            storage_path = self._storage.build_key(user_id, "resumes", f"{file_hash}{suffix}")
+            await self._storage.store_file(storage_path, content, request.mime_type)
+            parsed_content = extract_text(content, request.mime_type, request.original_filename)
+        else:
+            storage_path = self._storage.build_key(user_id, "resumes", file_hash)
+
         resume = await self._repo.create_resume(
             {
                 "user_id": user_id,
                 "original_filename": request.original_filename,
                 "mime_type": request.mime_type,
-                "file_size": request.file_size,
+                "file_size": len(content) or request.file_size,
                 "storage_path": storage_path,
-                "file_hash": request.file_hash,
+                "file_hash": file_hash,
+                "parsed_content": parsed_content or None,
             }
         )
 
@@ -263,9 +279,12 @@ class InterviewService:
                     f"Unsupported file type: {request.mime_type}. Allowed: PDF, TXT, DOCX.",
                 )
 
-            if request.file_hash is None:
+            content = request.content if isinstance(getattr(request, "content", None), bytes) else b""
+            file_hash = hashlib.sha256(content).hexdigest() if content else request.file_hash
+            if not file_hash:
                 raise ValidationError("File hash required for uploaded job description.")
-            existing = await self._repo.find_job_description_by_hash(user_id, request.file_hash)
+
+            existing = await self._repo.find_job_description_by_hash(user_id, file_hash)
             if existing is not None:
                 return JobDescriptionResponse(
                     id=existing.id,
@@ -274,17 +293,31 @@ class InterviewService:
                     created_at=existing.created_at,
                 )
 
-            storage_path = f"uploads/{user_id}/job-descriptions/{request.file_hash}"
+            raw_content = ""
+            if content:
+                if not content_matches_type(content, request.mime_type or "", request.original_filename or ""):
+                    raise ValidationError("File content does not match its declared type.")
+                suffix = PurePath(request.original_filename or "").suffix.lower()
+                storage_path = self._storage.build_key(
+                    user_id,
+                    "job-descriptions",
+                    f"{file_hash}{suffix}",
+                )
+                await self._storage.store_file(storage_path, content, request.mime_type or "text/plain")
+                raw_content = extract_text(content, request.mime_type or "", request.original_filename or "")
+            else:
+                storage_path = self._storage.build_key(user_id, "job-descriptions", file_hash)
+
             jd = await self._repo.create_job_description(
                 {
                     "user_id": user_id,
                     "source": "file",
                     "original_filename": request.original_filename,
                     "mime_type": request.mime_type,
-                    "file_size": request.file_size,
+                    "file_size": len(content) or request.file_size,
                     "storage_path": storage_path,
-                    "file_hash": request.file_hash,
-                    "raw_content": "",
+                    "file_hash": file_hash,
+                    "raw_content": raw_content,
                 }
             )
 
@@ -386,20 +419,20 @@ class InterviewService:
     # ── Resume Parsing ───────────────────────────────────────────────────
 
     async def parse_resume(self, user_id: UUID, resume_id: UUID) -> ParseResumeResponse:
-        """Extract skills, experience, and technologies from a resume.
+        """Extract skills and technologies from the stored resume text.
 
-        Uses keyword-based pattern matching on the resume filename and
-        metadata.  Full document parsing requires the file bytes (Sprint 5+).
+        Falls back to filename keyword matching when the document had no
+        extractable text (e.g. a scanned PDF).
         """
         resume = await self._repo.get_resume_with_content(resume_id, user_id)
         if resume is None:
             raise NotFoundError("Resume not found")
 
-        filename = resume.original_filename.lower()
-        extracted_skills, extracted_techs = _extract_technologies(filename)
         content = resume.parsed_content or ""
+        search_text = f"{resume.original_filename.lower()} {content}"
+        extracted_skills, extracted_techs = _extract_technologies(search_text)
 
-        suggested_lang = _suggest_language(filename + " " + content)
+        suggested_lang = _suggest_language(search_text)
 
         return ParseResumeResponse(
             id=resume.id,

@@ -10,10 +10,12 @@ from __future__ import annotations
 
 import logging
 
-from ai.provider import AIProvider
+from ai.provider import AIProvider, AIResponse
 from ai.realtime.memory_manager import ConversationMemory
 from ai.realtime.prompt_builder import PromptBuilder
 from ai.realtime.transcript_manager import TranscriptManager
+from ai.usage.recorder import estimate_cost_cents
+from core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +52,9 @@ class AIOrchestrator:
         self._current_question_id = 0
         self._last_question = ""
         self._question_count = 0
+        self._tokens_used = 0
+        self._cost_cents_used = 0.0
+        self._budget_exhausted = False
 
     async def generate_initial_question(self) -> str:
         """Return the opening question from the AI interviewer (with fallback)."""
@@ -79,7 +84,7 @@ class AIOrchestrator:
         self._memory.append("user", answer)
         self._transcript.commit_partial("user")
 
-        if self._question_count >= self._max_questions():
+        if self._budget_exhausted or self._question_count >= self._max_questions():
             return None
 
         self._current_question_id += 1
@@ -102,6 +107,8 @@ class AIOrchestrator:
 
     async def generate_hint(self, question_id: int | None = None) -> str | None:
         """Generate a hint for the current or specified question."""
+        if self._budget_exhausted:
+            return None
         messages = self._memory.get_all_messages()
         messages.append(
             {
@@ -115,6 +122,7 @@ class AIOrchestrator:
             "that guides the candidate without giving away the full solution.",
             max_tokens=150,
         )
+        self._account_usage(response)
         hint = response.content.strip()
         if hint:
             self._transcript.append_static("ai", hint)
@@ -150,18 +158,43 @@ class AIOrchestrator:
     async def _generate_question(self, is_initial: bool = False) -> str | None:
         """Call the AI provider to generate the next question.
 
-        Returns the question text, or None if the provider fails.
+        Returns the question text, or None if the provider fails or the
+        per-interview token/cost budget is spent.
         """
+        if self._budget_exhausted:
+            return None
         messages = self._memory.get_all_messages()
         try:
             response = await self._provider.chat(
                 messages=messages,
                 max_tokens=self._max_tokens,
             )
+            self._account_usage(response)
             return response.content.strip()
         except Exception as exc:
             logger.error("AI generation failed: %s", exc)
             return None
+
+    def _account_usage(self, response: AIResponse) -> None:
+        """Add a response's tokens and estimated cost to this interview's spend."""
+        usage = response.usage or {}
+        prompt_tokens = usage.get("prompt_tokens") or 0
+        completion_tokens = usage.get("completion_tokens") or 0
+        total_tokens = usage.get("total_tokens") or (prompt_tokens + completion_tokens)
+
+        self._tokens_used += total_tokens
+        self._cost_cents_used += estimate_cost_cents(response.model, prompt_tokens, completion_tokens)
+
+        if (
+            self._tokens_used >= settings.AI_MAX_TOKENS_PER_INTERVIEW
+            or self._cost_cents_used >= settings.AI_COST_CAP_DOLLARS * 100
+        ):
+            self._budget_exhausted = True
+            logger.warning(
+                "Interview AI budget exhausted: %d tokens, %.2f cents; switching to wrap-up",
+                self._tokens_used,
+                self._cost_cents_used,
+            )
 
     @property
     def last_question(self) -> str:

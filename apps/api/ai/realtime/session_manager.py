@@ -1,7 +1,8 @@
-"""Session manager — in-memory registry for active interview sessions.
+"""Session manager — in-memory registry for live interview sessions.
 
-Each session holds its state, memory, transcript, and orchestrator.
-Redis persistence is used for multi-server resilience.
+State is held in this process only: run the API with a single uvicorn
+worker.  Sessions are not shared across workers, and a restart loses live
+sessions (state is snapshotted to the database, but not reloaded on boot).
 """
 
 from __future__ import annotations

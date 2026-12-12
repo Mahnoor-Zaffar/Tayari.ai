@@ -134,6 +134,35 @@ class TestQuestionLimit:
         )  # max(6, 15//5)
 
 
+class TestBudget:
+    @pytest.mark.asyncio
+    async def test_stops_generating_at_token_cap(self, orchestrator, mock_provider, monkeypatch):
+        from core.config import settings
+
+        monkeypatch.setattr(settings, "AI_MAX_TOKENS_PER_INTERVIEW", 60)
+        await orchestrator.generate_initial_question()
+        assert await orchestrator.process_answer("first answer") is not None
+
+        calls_before = mock_provider.chat.await_count
+        assert await orchestrator.process_answer("second answer") is None
+        assert mock_provider.chat.await_count == calls_before
+
+    @pytest.mark.asyncio
+    async def test_stops_at_cost_cap(self, orchestrator, monkeypatch):
+        from core.config import settings
+
+        monkeypatch.setattr(settings, "AI_MAX_TOKENS_PER_INTERVIEW", 10_000_000)
+        monkeypatch.setattr(settings, "AI_COST_CAP_DOLLARS", 0.000001)
+        orchestrator._account_usage(
+            AIResponse(
+                content="x",
+                model="gpt-4o",
+                usage={"prompt_tokens": 1000, "completion_tokens": 0},
+            )
+        )
+        assert orchestrator._budget_exhausted is True
+
+
 class TestWrapUp:
     @pytest.mark.asyncio
     async def test_generates_wrap_up_message(self, orchestrator):

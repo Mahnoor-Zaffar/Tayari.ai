@@ -97,10 +97,15 @@ All session events log with:
 
 | Component | Current Limit | Bottleneck | Scaling Strategy |
 |---|---|---|---|
-| **In-memory sessions** | ~500 per worker (2GB RAM) | Dict memory + AI calls | Horizontal scaling with Redis |
-| **WebSocket connections** | ~1000 per uvicorn worker | Thread pool | Multiple workers + sticky sessions |
+| **In-memory sessions** | ~500 per process (2GB RAM) | Dict memory + AI calls | Single worker only; a Redis-backed registry is required before horizontal scaling |
+| **WebSocket connections** | ~1000 per uvicorn worker | Thread pool | Multiple workers + sticky sessions (not available until sessions move to Redis) |
 | **AI API calls** | Depends on OpenAI rate limit | Token consumption | Round-robin API keys, fallback models |
 | **DB writes (events)** | ~50 writes/session | I/O per event | Batch writes, async commit |
+
+> **Deployment constraint:** `SessionManager` is an in-process dict. Run
+> exactly one uvicorn worker (`--workers 1`); multiple workers would not share
+> sessions and would break WebSocket routing. Restarting the API drops live
+> sessions, so a Redis-backed registry is required before scaling out.
 
 ## Debugging
 

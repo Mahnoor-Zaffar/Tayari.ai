@@ -399,6 +399,58 @@ class TestInterviewService:
                 ),
             )
 
+    async def test_upload_resume_stores_bytes(self, service: InterviewService, mock_repo: MagicMock) -> None:
+        import hashlib
+
+        content = b"%PDF-1.4 fake but type-valid"
+        file_hash = hashlib.sha256(content).hexdigest()
+        mock_repo.create_resume.return_value = MagicMock(
+            id=uuid.uuid4(),
+            original_filename="resume.pdf",
+            mime_type="application/pdf",
+            file_size=len(content),
+            file_hash=file_hash,
+            created_at=datetime.now(UTC),
+        )
+        service._storage = MagicMock()
+        service._storage.build_key.return_value = "resumes/key.pdf"
+        service._storage.store_file = AsyncMock()
+
+        result = await service.upload_resume(
+            uuid.uuid4(),
+            UploadResumeRequest(
+                original_filename="resume.pdf",
+                mime_type="application/pdf",
+                file_size=len(content),
+                file_hash=file_hash,
+                content=content,
+            ),
+        )
+
+        assert result.file_hash == file_hash
+        service._storage.store_file.assert_awaited_once()
+        assert service._storage.store_file.await_args.args[1] == content
+
+    async def test_upload_resume_rejects_mismatched_content(
+        self,
+        service: InterviewService,
+        mock_repo: MagicMock,
+    ) -> None:
+        from core.errors import ValidationError
+
+        with pytest.raises(ValidationError):
+            await service.upload_resume(
+                uuid.uuid4(),
+                UploadResumeRequest(
+                    original_filename="resume.pdf",
+                    mime_type="application/pdf",
+                    file_size=12,
+                    file_hash="a" * 64,
+                    content=b"not a pdf!!",
+                ),
+            )
+        mock_repo.create_resume.assert_not_called()
+
     async def test_upload_jd_text(self, service: InterviewService, mock_repo: MagicMock) -> None:
         mock_repo.create_job_description.return_value = MagicMock(
             id=uuid.uuid4(),
@@ -617,12 +669,7 @@ class TestInterviewAPI:
     async def test_upload_resume_returns_201(self, client: AsyncClient) -> None:
         response = await client.post(
             "/interviews/upload-resume",
-            json={
-                "original_filename": "resume.pdf",
-                "mime_type": "application/pdf",
-                "file_size": 1024,
-                "file_hash": "a" * 64,
-            },
+            files={"file": ("resume.pdf", b"%PDF-1.4 fake resume body", "application/pdf")},
         )
         assert response.status_code == 201
         body = response.json()
@@ -632,19 +679,14 @@ class TestInterviewAPI:
     async def test_upload_resume_invalid_mime_returns_422(self, client: AsyncClient) -> None:
         response = await client.post(
             "/interviews/upload-resume",
-            json={
-                "original_filename": "resume.exe",
-                "mime_type": "application/octet-stream",
-                "file_size": 1024,
-                "file_hash": "a" * 64,
-            },
+            files={"file": ("resume.exe", b"not a resume", "application/octet-stream")},
         )
         assert response.status_code == 422
 
     async def test_upload_jd_text_returns_201(self, client: AsyncClient) -> None:
         response = await client.post(
             "/interviews/upload-job-description",
-            json={
+            data={
                 "source": "text",
                 "raw_text": "Looking for a senior Python engineer with FastAPI experience.",
             },

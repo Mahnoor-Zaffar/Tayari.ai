@@ -10,6 +10,7 @@ The runner handles:
 
 from __future__ import annotations
 
+import asyncio
 import subprocess
 import tempfile
 import time
@@ -58,8 +59,25 @@ class CodeRunner(ABC):
         """Run the source code against each test input.
 
         Creates a temporary directory, writes the source file,
-        compiles (if needed), and runs each test case.
+        compiles (if needed), and runs each test case.  The compile/execute
+        loop is synchronous, so it runs in a worker thread to keep the event
+        loop responsive.
         """
+        return await asyncio.to_thread(
+            self._run_code_sync,
+            source_code,
+            test_inputs,
+            time_limit_s,
+            memory_limit_mb,
+        )
+
+    def _run_code_sync(
+        self,
+        source_code: str,
+        test_inputs: list[str],
+        time_limit_s: int,
+        memory_limit_mb: int,
+    ) -> RunResult:
         results: list[ExecutionResult] = []
         total_start = time.time()
 

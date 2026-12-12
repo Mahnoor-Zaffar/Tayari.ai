@@ -115,7 +115,7 @@ apps/api/
 
 ## Core Design Decisions
 
-1. **Session manager is in-memory**. Active sessions live in a dict. Snapshots persist to DB at key transitions via the event sourcing table.
+1. **Session manager is in-memory**. Active sessions live in a dict. Snapshots persist to DB at key transitions via the event sourcing table. Run a **single uvicorn worker**: sessions are not shared across processes and are lost on restart (the DB snapshot is not reloaded on boot). Redis-backed sessions are required before horizontal scaling.
 
 2. **Evaluation is async**. The interview completes immediately. Evaluation runs as a background worker and notifies when ready.
 
