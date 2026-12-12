@@ -1,0 +1,120 @@
+# Coolify deployment (Docker Compose application).
+#
+# Coolify settings:
+#   Base Directory:        infrastructure
+#   Docker Compose Location: docker-compose.coolify.yml
+#   Domains:               api  -> https://api.example.com:8000
+#                          web  -> https://app.example.com:3000
+#
+# Do NOT add Coolify's own Traefik: this file intentionally has no proxy
+# service. Coolify terminates TLS and routes the domains above.
+#
+# The API must run as a single instance: sessions, rate limits, and the
+# embedded Redis are process-local. Do not enable replicas for `api`.
+#
+# See infrastructure/COOLIFY.md for the full walkthrough.
+#
+# `docker compose config` requires the `${VAR:?}` values; validate with:
+#   docker compose --env-file .env.example -f docker-compose.coolify.yml config
+
+name: tayari
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tayari}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:-tayari}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tayari} -d ${POSTGRES_DB:-tayari}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # One-shot schema migration; `api` waits for it to finish successfully.
+  migrate:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    restart: "no"
+    exclude_from_hc: true
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tayari}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:-tayari}
+    command: ["uv", "run", "alembic", "upgrade", "head"]
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      ENVIRONMENT: production
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-tayari}:${POSTGRES_PASSWORD:?}@db:5432/${POSTGRES_DB:-tayari}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?}
+      CORS_ORIGINS: ${CORS_ORIGINS:?}
+      FRONTEND_URL: ${FRONTEND_URL:?}
+      PUBLIC_API_URL: ${PUBLIC_API_URL:?}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-admin@tayari.ai}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SERVICE_KEY: ${SUPABASE_SERVICE_KEY:-}
+      STORAGE_ENDPOINT: ${STORAGE_ENDPOINT:-}
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:-}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-tayari-evaluations}
+      STORAGE_REGION: ${STORAGE_REGION:-us-east-1}
+      AI_MAX_TOKENS_PER_INTERVIEW: ${AI_MAX_TOKENS_PER_INTERVIEW:-10000}
+      AI_COST_CAP_DOLLARS: ${AI_COST_CAP_DOLLARS:-0.30}
+    volumes:
+      # Resume/JD files when STORAGE_ENDPOINT is empty.
+      - uploads:/app/uploads
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args:
+        # NEXT_PUBLIC_* values are baked into the client bundle at build time.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:?}
+        NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-}
+        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
+        NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
+        NEXT_PUBLIC_APP_VERSION: ${NEXT_PUBLIC_APP_VERSION:-0.1.0}
+        NEXT_PUBLIC_FF_INTERVIEWS: ${NEXT_PUBLIC_FF_INTERVIEWS:-1}
+        NEXT_PUBLIC_FF_REPORTS: ${NEXT_PUBLIC_FF_REPORTS:-1}
+        NEXT_PUBLIC_FF_SETTINGS: ${NEXT_PUBLIC_FF_SETTINGS:-1}
+        NEXT_PUBLIC_FF_NEW_INTERVIEW: ${NEXT_PUBLIC_FF_NEW_INTERVIEW:-1}
+        NEXT_PUBLIC_FF_ANALYTICS: ${NEXT_PUBLIC_FF_ANALYTICS:-1}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  uploads:

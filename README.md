@@ -604,6 +604,9 @@ for **personal / non-commercial use**:
   (Always Free: one instance, ≤30 GB disk, ≤1 GB egress/mo — costs accrue
   beyond these limits) via `infrastructure/docker-compose.prod.yml`
   (Traefik = TLS; embedded Redis; `postgres:17` in a volume)
+- **Self-hosted (whole stack)**: **Coolify** on any 2–4 GB VPS via
+  `infrastructure/docker-compose.coolify.yml` — see
+  [`infrastructure/COOLIFY.md`](infrastructure/COOLIFY.md)
 - **Feature branches / CI**: runs all checks, no deployment
 
 ---
