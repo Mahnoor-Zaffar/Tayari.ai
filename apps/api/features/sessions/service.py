@@ -1,7 +1,7 @@
 """Session service — orchestrates between HTTP/WS handlers and the runtime.
 
-Coordinates session lifecycle with the in-memory SessionManager
-and persists events to the database.
+Coordinates session lifecycle with the in-memory SessionManager.
+Lifecycle events are persisted by the subscriber in ``dependencies.py``.
 """
 
 from __future__ import annotations
@@ -9,16 +9,7 @@ from __future__ import annotations
 import logging
 from uuid import UUID
 
-from ai.realtime.event_dispatcher import (
-    EVENT_SESSION_COMPLETED,
-    EVENT_SESSION_COMPLETING,
-    EVENT_SESSION_CREATED,
-    EVENT_SESSION_FAILED,
-    EVENT_SESSION_PAUSED,
-    EVENT_SESSION_RESUMED,
-    EVENT_SESSION_STARTED,
-    EventDispatcher,
-)
+from ai.realtime.event_dispatcher import EVENT_SESSION_COMPLETING, EventDispatcher
 from ai.realtime.session_manager import SessionManager, SessionNotFoundError
 from core.errors import AuthorizationError
 from features.interview.repository import InterviewRepository
@@ -47,15 +38,6 @@ class SessionService:
         self._dispatcher = event_dispatcher
         self._session_repo = session_repo
         self._interview_repo = interview_repo
-
-        # Wire up event → persistence
-        self._dispatcher.subscribe(EVENT_SESSION_CREATED, self._on_event)
-        self._dispatcher.subscribe(EVENT_SESSION_STARTED, self._on_event)
-        self._dispatcher.subscribe(EVENT_SESSION_PAUSED, self._on_event)
-        self._dispatcher.subscribe(EVENT_SESSION_RESUMED, self._on_event)
-        self._dispatcher.subscribe(EVENT_SESSION_COMPLETING, self._on_event)
-        self._dispatcher.subscribe(EVENT_SESSION_COMPLETED, self._on_event)
-        self._dispatcher.subscribe(EVENT_SESSION_FAILED, self._on_event)
 
     # ── Ownership Guard ────────────────────────────────────────────────────
 
@@ -265,25 +247,6 @@ class SessionService:
     def record_heartbeat(self, session_id: str) -> None:
         """Record a heartbeat for a session."""
         self._manager.record_heartbeat(session_id)
-
-    # ── Event Persistence ─────────────────────────────────────────────────
-
-    async def _on_event(self, session_id: str, event_type: str, payload: dict) -> None:
-        """Persist events to the database (subscriber callback)."""
-        session = self._manager.get_session(session_id)
-        if session is None:
-            return
-        try:
-            sequence = await self._session_repo.get_latest_sequence(session_id) + 1
-            await self._session_repo.create_event(
-                session_id=session_id,
-                interview_id=UUID(session.interview_id),
-                event_type=event_type,
-                payload=payload,
-                sequence=sequence,
-            )
-        except Exception as exc:
-            logger.error("Failed to persist event: %s (session=%s)", exc, session_id[:8])
 
     # ── Cleanup ───────────────────────────────────────────────────────────
 
