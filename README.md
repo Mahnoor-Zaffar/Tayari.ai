@@ -43,7 +43,7 @@
     </td>
     <td width="50%">
       <h3>🤖 AI Interview Engine</h3>
-      <p>Real-time WebSocket-powered interview sessions with an AI interviewer. State-machine-managed session lifecycle: prepare → active → paused → completed. Token-by-token AI response streaming.</p>
+      <p>Real-time WebSocket-powered interview sessions with an AI interviewer. State-machine-managed session lifecycle: prepare → active → paused → completed. Per-interview token and cost caps.</p>
     </td>
   </tr>
   <tr>
@@ -63,7 +63,7 @@
     </td>
     <td width="50%">
       <h3>⚡ Session Resilience</h3>
-      <p>WebSocket reconnection with jittered exponential backoff (10 max attempts), session state replay on reconnect, heartbeat monitoring, and database-backed session persistence across server restarts.</p>
+      <p>WebSocket reconnection with jittered exponential backoff (10 max attempts), current-question replay on reconnect, heartbeat monitoring, and session records restored after a server restart.</p>
     </td>
   </tr>
   <tr>
@@ -138,68 +138,147 @@
 
 ## Architecture Overview
 
-### High-Level Architecture
+### System
+
+One FastAPI process owns the live interviews. Everything that must outlive it is in PostgreSQL, Redis or object storage.
 
 ```mermaid
-flowchart LR
-    Browser[Browser] --> Next.js[Next.js 15 SSR]
-    Browser --> WS[WebSocket]
-    Next.js --> API[FastAPI REST]
-    WS --> Sessions[Session Manager]
-    
-    subgraph Backend [FastAPI Modular Monolith]
-        API
-        Sessions
-        Auth[Auth Module]
-        Interview[Interview Module]
-        Evaluation[Evaluation Pipeline]
-        Reports[Reports Module]
-        Workers[Background Workers]
-        Sessions --> AI[AI Orchestrator]
-        AI --> Provider[OpenAI / OpenRouter]
+flowchart TB
+    Browser["Browser<br/>Next.js 15"] -->|REST| API
+    Browser <-->|WebSocket| WS
+
+    subgraph Process["FastAPI modular monolith, one worker"]
+        API["Feature routers<br/>auth, interview, reports, code"]
+        WS["Session socket<br/>auth, ownership, rate limit"]
+        Manager["Session manager<br/>state machine, in memory"]
+        Orchestrator["AI orchestrator<br/>memory, token and cost caps"]
+        Gateway["Model gateway<br/>routing, usage records"]
+        Jobs["APScheduler<br/>evaluation jobs"]
+        Judge["Code judge<br/>5 concurrent runs"]
+        API --> Manager
+        WS --> Manager --> Orchestrator --> Gateway
+        WS --> Jobs --> Gateway
+        API --> Judge
     end
-    
-    Backend --> DB[(PostgreSQL 17)]
-    Backend --> Redis[(Redis 7)]
-    Backend --> Storage[(S3 / MinIO)]
-    
-    Sessions --> WS
+
+    Gateway --> LLM["OpenAI / OpenRouter"]
+    Judge --> Sandbox["Docker sandbox<br/>no network, read-only"]
+    Process -->|records, session events, job store| DB[("PostgreSQL")]
+    API --> Redis[("Redis<br/>revoked tokens, rate limits")]
+    API --> S3[("S3 / MinIO")]
 ```
 
-### Interview Lifecycle
+### One interview turn
+
+```mermaid
+sequenceDiagram
+    participant C as Browser
+    participant W as Session socket
+    participant O as Orchestrator
+    participant M as Model provider
+    C->>W: session.join (access token)
+    W->>W: verify token, check session owner
+    W-->>C: session.connected
+    C->>W: user.answer
+    W->>W: 10 messages/s limit, strip control characters
+    W->>O: process_answer
+    alt caps not reached
+        O->>M: chat (capped output tokens)
+        M-->>O: next question
+        W-->>C: ai.question
+    else cap or question limit reached, or provider failed
+        W-->>C: session.completing, session.completed
+        W->>W: queue evaluation job in PostgreSQL
+    end
+```
+
+### Interview lifecycle
+
+Every state except `ARCHIVED` and `TIMEOUT` can also move to `FAILED`; one arrow stands in for all of them. Any other transition raises `InvalidTransitionError`.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> IDLE: Create session
-    IDLE --> PREPARING: Build AI context
-    PREPARING --> ACTIVE: Generate first question
-    ACTIVE --> PAUSED: User pauses
-    PAUSED --> ACTIVE: User resumes
-    ACTIVE --> COMPLETING: Last question answered
-    COMPLETING --> COMPLETED: Wrap-up message
-    COMPLETED --> ARCHIVED: Evaluation complete
-    ACTIVE --> FAILED: Irrecoverable error
-    ACTIVE --> TIMEOUT: Duration exceeded
-    TIMEOUT --> COMPLETED: Force complete
+    [*] --> IDLE
+    IDLE --> PREPARING: build AI context
+    PREPARING --> ACTIVE: first question ready
+    ACTIVE --> PAUSED: pause
+    PAUSED --> ACTIVE: resume
+    ACTIVE --> COMPLETING: wrap up
+    PAUSED --> COMPLETING: end
+    ACTIVE --> TIMEOUT: time limit
+    PAUSED --> TIMEOUT: time limit
+    COMPLETING --> COMPLETED
+    TIMEOUT --> COMPLETED
+    COMPLETED --> ARCHIVED: evaluation stored
+    ARCHIVED --> [*]
+    ACTIVE --> FAILED: unrecoverable error
+    FAILED --> [*]
 ```
 
-### AI Evaluation Pipeline
+### Evaluation pipeline
 
 ```mermaid
 flowchart LR
-    Interview[Completed Interview] --> Transcript[Load Transcript]
-    Transcript --> Prompt[Build Evaluation Prompt]
-    Prompt --> GPT4[GPT-4o Structured Output]
-    GPT4 --> Parse[Parse Response]
-    Parse --> Scores[Dimension Scores]
-    Parse --> Verdict[Hire Verdict]
-    Parse --> Feedback[Strengths & Improvements]
-    Scores --> DB[(PostgreSQL)]
-    Verdict --> DB
-    Feedback --> DB
+    T["Transcript + code"] --> S["Sanitize<br/>redact contact details, cap length"]
+    S --> E1["Evaluator for the interview type"]
+    S --> E2["Communication evaluator"]
+    E1 --> A["Aggregate scores"]
+    E2 --> A
+    A --> R["Recommendations"] --> V["Validate"] --> DB[("PostgreSQL")]
 ```
 
-### Directory Structure
+---
+
+## Failure Handling
+
+What happens when each dependency misbehaves, and where to check it.
+
+| Failure | What the system does | Code | Test |
+| --- | --- | --- | --- |
+| Socket drops mid-interview | The client retries up to 10 times, waiting 1 s to 15 s with ±30% jitter. The server then replays the current question | [`session-client.ts`](apps/web/features/interview/lib/session-client.ts), [`routes.py`](apps/api/features/sessions/routes.py) | [`test_session_failures.py`](apps/api/features/sessions/tests/test_session_failures.py) |
+| Model provider fails on the first question | A fixed opening question is used | [`orchestrator.py`](apps/api/ai/realtime/orchestrator.py) | |
+| Model provider fails later | The interview wraps up instead of hanging, and evaluation still runs | [`orchestrator.py`](apps/api/ai/realtime/orchestrator.py) | |
+| Interview reaches 10,000 tokens or $0.30 | No more model calls; the interview wraps up | [`orchestrator.py`](apps/api/ai/realtime/orchestrator.py) | [`test_orchestrator.py`](apps/api/tests/test_orchestrator.py) |
+| One evaluator fails | It gets 3 attempts, then the report uses the other evaluator. If all fail, the evaluation is stored as `failed`, never as a made-up score | [`pipeline.py`](apps/api/evaluation/pipeline.py) | |
+| Redis is down | Rate limits fall back to an in-process window | [`rate_limit.py`](apps/api/core/rate_limit.py) | [`test_rate_limit.py`](apps/api/core/tests/test_rate_limit.py) |
+| Docker is missing in production | Code execution is refused. It never falls back to an unsandboxed process | [`sandbox.py`](apps/api/judge/sandbox.py) | |
+| Server restarts | Queued evaluations survive in the PostgreSQL job store. Live sessions can be rejoined, but without their earlier conversation | [`scheduler.py`](apps/api/workers/scheduler.py), [`main.py`](apps/api/main.py) | |
+
+**Example: refusing to run untrusted code without isolation**
+
+```python
+if settings.is_production:
+    logger.error("Refusing to execute code: Docker sandbox unavailable in production ...")
+    raise InternalError("Code execution is temporarily unavailable")
+```
+
+An outage of one feature is acceptable. Running a stranger's code with the API's privileges is not.
+
+---
+
+## Security and Reliability Decisions
+
+| Decision | Why | Trade-off |
+| --- | --- | --- |
+| Live sessions stay in memory, on one worker | A turn needs no database or Redis round trip | No horizontal scaling until session state moves to Redis |
+| The socket authenticates in its first message | Browsers can't set an `Authorization` header on a WebSocket, and tokens in URLs end up in logs | The socket is accepted before the client is known |
+| Session ownership is checked in the service layer | REST and WebSocket calls share one check, covered by [`test_session_idor.py`](apps/api/features/sessions/tests/test_session_idor.py) | Every new operation must call it |
+| Refresh tokens rotate, and reusing an old one revokes the whole family | A stolen refresh token stops working | Clients must store the newest token |
+| Revoked-token checks fail open when Redis is down | A Redis outage doesn't sign everyone out | A revoked access token works until it expires or Redis returns |
+| Login is limited per account and per address | Slows password guessing: 5 tries per account in 15 minutes | A user can be locked out briefly by someone else's guesses |
+| Submitted code runs with no network, no capabilities, a read-only filesystem, 50 processes and a memory cap | Limits what hostile code can reach | Needs Docker access and prebuilt runner images |
+| Transcripts are redacted before evaluation | Emails, phone numbers and links aren't sent to the evaluator | Pattern matching misses unusual formats |
+| Startup stops on weak production settings | A default secret or a `localhost` CORS origin never reaches production | Misconfiguration means downtime, not a warning |
+
+**Known limits**
+
+- There is no circuit breaker around the model provider. A slow provider delays that candidate's turn.
+- CI runs the code judge through its unsandboxed test fallback, so container isolation isn't tested automatically.
+- Submitted transcripts can still attempt prompt injection. Redaction doesn't prevent it.
+
+---
+
+## Repository Layout
 
 ```
 tayari.ai/
@@ -492,27 +571,43 @@ Feature modules are physically separated (own directory, own dependencies) but d
 
 ## Testing
 
-| Layer | Framework | Tests | What's tested |
-|-------|-----------|-------|---------------|
-| **Backend unit + integration** | pytest + pytest-asyncio | 610 test functions | Auth validation, session guards, state machine transitions, code judge output comparison, background worker error handling, email service HTML generation |
-| **Backend integration** | pytest + httpx AsyncClient | — | Full request→DB→response for auth endpoints |
-| **Frontend unit** | Vitest + React Testing Library | 99 test cases | Component rendering, error/loading/empty states, form validation |
-| **E2E** | Playwright | 9 | Auth flows (login, register, forgot-password), auth guard redirects |
+Results from a clean checkout on 31 December 2026, using Python 3.13, Node 22, PostgreSQL 16 and Redis 7.
 
-### Running Tests
+| Suite | Command | Result |
+| --- | --- | --- |
+| Backend | `uv run pytest --ignore=tests/test_e2e_evaluation.py` | 622 passed |
+| Rate limiting and storage | `uv run pytest core/tests` | 7 passed |
+| Frontend | `pnpm --filter @tayari/web test` | 99 passed |
+| Python lint and types | `uv run ruff check .` and `uv run mypy .` | No issues |
+| Browser flows | `pnpm test:e2e` | 8 Playwright tests, not part of this run |
+
+The backend suite covers auth, session ownership, the state machine, token and cost caps, the code judge and background jobs. The [CI badge](https://github.com/Mahnoor-Zaffar/Tayari.ai/actions/workflows/ci.yml) shows the current state of `main`.
+
+### Running tests
+
+The backend tests need PostgreSQL and Redis:
 
 ```bash
-# All backend tests
-cd apps/api && uv run pytest --ignore=tests/test_e2e_evaluation.py -v
+docker compose -f infrastructure/docker-compose.yml up -d db redis
 
-# All frontend tests
+cd apps/api
+export DATABASE_URL=postgresql+asyncpg://tayari:tayari_dev@localhost:5432/tayari
+export REDIS_URL=redis://localhost:6379/0
+export JWT_SECRET_KEY=$(openssl rand -hex 32)
+export ENVIRONMENT=test
+export TAYARI_SANDBOX_USE_DOCKER=false   # unsandboxed runner, tests only
+
+uv sync --all-extras
+uv run alembic upgrade head
+uv run pytest --ignore=tests/test_e2e_evaluation.py
+uv run pytest core/tests                 # not collected by the default run
+```
+
+From the repository root:
+
+```bash
 pnpm --filter @tayari/web test
-
-# E2E tests (requires running servers)
-cd apps/web && pnpm test:e2e
-
-# With coverage
-cd apps/api && uv run pytest --cov --cov-report=term
+cd apps/web && pnpm test:e2e             # needs running servers
 ```
 
 ### Pre-commit Hooks
@@ -522,6 +617,35 @@ On every `git commit`, the following run automatically via Husky + lint-staged:
 1. **Prettier** — formats TypeScript, JavaScript, JSON, Markdown files
 2. **Ruff** — lints and formats Python files (`ruff check --fix` + `ruff format`)
 3. **pytest** — runs Python tests if any Python files changed
+
+---
+
+## Performance
+
+These numbers measure the API itself. The AI provider is a mock, so **model latency is not included** and will dominate a real interview.
+
+| Workload | p50 | p95 | p99 | Throughput |
+| --- | ---: | ---: | ---: | ---: |
+| WebSocket answer to next question, 20 live interviews | 0.73 ms | 1.25 ms | 6.09 ms | |
+| `GET /api/v1/dashboard`, 1 client | 7.99 ms | 9.87 ms | 10.98 ms | 120 req/s |
+| `GET /api/v1/dashboard`, 20 clients | 124.52 ms | 200.17 ms | 222.88 ms | 152 req/s |
+| `GET /health`, 1 client | 1.50 ms | 1.99 ms | 2.62 ms | 643 req/s |
+
+Second of three runs on 31 December 2026: one uvicorn worker, 2 vCPU at 2.6 GHz, Python 3.13, PostgreSQL 16, with the client on the same machine. The dashboard user had 100 completed interviews. Each HTTP row is 1,000 requests; the WebSocket row is 400 turns.
+
+- **A turn is cheap** because live session state stays in memory.
+- **The dashboard is the first bottleneck.** One worker levels off near 150 requests per second, and at 20 clients its p95 sits right at the 200 ms target in the [PRD](02_PRD.md). Across the three runs it ranged from 140 ms to 200 ms.
+
+Reproduce it with [`apps/api/scripts/benchmark.py`](apps/api/scripts/benchmark.py). It only runs against a database whose name ends in `_bench`:
+
+```bash
+docker compose -f infrastructure/docker-compose.yml exec db createdb -U tayari tayari_bench
+
+cd apps/api
+export DATABASE_URL=postgresql+asyncpg://tayari:tayari_dev@localhost:5432/tayari_bench
+uv run alembic upgrade head
+uv run python scripts/benchmark.py       # JSON output, --help for options
+```
 
 ---
 
@@ -611,7 +735,7 @@ for **personal / non-commercial use**:
 - **Self-hosted (whole stack)**: **Coolify** on any 2–4 GB VPS via
   `infrastructure/docker-compose.coolify.yml` — see
   [`infrastructure/COOLIFY.md`](infrastructure/COOLIFY.md)
-- **Feature branches / CI**: runs all checks, no deployment
+- **CI**: runs all checks. Its deploy job is a placeholder, so deployment is manual
 
 ---
 
