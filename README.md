@@ -2,14 +2,18 @@
   <img src="assets/screenshots/real/landing-page.png" alt="Tayari AI" width="100%" />
 </p>
 
-<h1 align="center">Tayari AI</h1>
+<h1 align="center">Tayari.ai</h1>
 
 <p align="center">
-  <strong>AI-powered mock interview platform for software engineers.</strong>
+  <strong>AI mock interview platform for software engineers.</strong>
 </p>
 
 <p align="center">
   Live voice conversations with an AI interviewer across coding, system design, and behavioral formats — with structured evaluations, dimension scoring, and progress tracking.
+</p>
+
+<p align="center">
+  <a href="https://www.mahnoorzaffar.dev/#case-tayari-ai">Case study</a>
 </p>
 
 <p align="center">
@@ -490,9 +494,9 @@ Feature modules are physically separated (own directory, own dependencies) but d
 
 | Layer | Framework | Tests | What's tested |
 |-------|-----------|-------|---------------|
-| **Backend unit** | pytest + pytest-asyncio | 49 | Auth validation, session guards, state machine transitions, code judge output comparison, background worker error handling, email service HTML generation |
+| **Backend unit + integration** | pytest + pytest-asyncio | 610 test functions | Auth validation, session guards, state machine transitions, code judge output comparison, background worker error handling, email service HTML generation |
 | **Backend integration** | pytest + httpx AsyncClient | — | Full request→DB→response for auth endpoints |
-| **Frontend unit** | Vitest + React Testing Library | 92 | Component rendering, error/loading/empty states, form validation |
+| **Frontend unit** | Vitest + React Testing Library | 99 test cases | Component rendering, error/loading/empty states, form validation |
 | **E2E** | Playwright | 9 | Auth flows (login, register, forgot-password), auth guard redirects |
 
 ### Running Tests
@@ -575,11 +579,11 @@ flowchart LR
     end
     
     subgraph JSTests [JS Tests]
-        Vitest[Vitest - 92 tests]
+        Vitest[Vitest]
     end
     
     subgraph PyTests [Python Tests]
-        Pytest[Pytest - 49 tests]
+        Pytest[Pytest]
         Pg[PostgreSQL 17]
         Redis[Redis 7]
     end
