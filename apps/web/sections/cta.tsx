@@ -20,8 +20,8 @@ export function CTA() {
             Ready to ace your interview?
           </h2>
           <p className="mx-auto max-w-xl text-lg leading-relaxed text-muted-foreground">
-            Join thousands of engineers who use Tayari to prepare for technical interviews at the
-            world&apos;s top companies.
+            Practice coding, system design and behavioral interviews, and get structured feedback
+            after every session.
           </p>
           <div className="flex items-center justify-center gap-4 pt-4">
             <GradientButton href="/auth/register" size="lg">
