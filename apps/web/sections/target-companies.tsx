@@ -15,12 +15,12 @@ const companies = [
   "Nvidia",
 ];
 
-export function TrustedBy() {
+export function TargetCompanies() {
   return (
     <section className="border-y border-white/5 py-12">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <p className="mb-8 text-center text-xs font-medium uppercase tracking-widest text-muted-foreground">
-          Interview prep trusted by candidates targeting
+          Practice for interviews at companies like
         </p>
         <div className="flex flex-wrap items-center justify-center gap-x-12 gap-y-6">
           {companies.map((name, i) => (
