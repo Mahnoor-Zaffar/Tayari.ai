@@ -57,7 +57,7 @@ services:
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET}
       RESEND_API_KEY: ${RESEND_API_KEY}
-      CORS_ORIGINS: http://localhost:3000
+      CORS_ORIGINS: '["http://localhost:3000"]'
       ENVIRONMENT: development
       SENTRY_DSN: ${SENTRY_DSN}
       STORAGE_ENDPOINT: http://minio:9000
