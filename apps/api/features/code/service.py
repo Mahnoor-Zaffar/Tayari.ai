@@ -178,6 +178,7 @@ class CodeExecutionService:
         return {
             "submission_id": str(submission_id),
             "status": status,
+            "language": language,
             "passed_count": judged["overall_passed"],
             "total_count": judged["overall_total"],
             "test_results": [

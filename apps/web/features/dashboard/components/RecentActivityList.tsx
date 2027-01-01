@@ -59,6 +59,9 @@ const RecentActivityListItem = memo(function RecentActivityListItem({
   interview: RecentInterview;
 }) {
   const Icon = statusIcons[interview.status] ?? Clock;
+  // The API scores interviews from 0 to 5.
+  const percent =
+    interview.overall_score != null ? Math.round((interview.overall_score / 5) * 100) : null;
   return (
     <div className="flex items-center gap-4 rounded-lg border p-4 transition-colors hover:bg-accent/50">
       <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-muted">
@@ -71,10 +74,8 @@ const RecentActivityListItem = memo(function RecentActivityListItem({
         <p className="text-xs text-muted-foreground">{formatDate(interview.created_at)}</p>
       </div>
       <div className="flex items-center gap-3">
-        {interview.overall_score != null && (
-          <span className={cn("text-sm font-semibold", getScoreColor(interview.overall_score))}>
-            {Math.round(interview.overall_score)}%
-          </span>
+        {percent != null && (
+          <span className={cn("text-sm font-semibold", getScoreColor(percent))}>{percent}%</span>
         )}
         <Badge variant={statusBadgeVariants[interview.status] ?? "secondary"}>
           {statusLabels[interview.status] ?? interview.status}

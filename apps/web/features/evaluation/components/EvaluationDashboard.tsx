@@ -94,6 +94,26 @@ export const EvaluationDashboard = memo(function EvaluationDashboard({
 
   if (!evaluation || !interview) return null;
 
+  // The API stores a failed evaluation as "failed"; never show it as a zero score.
+  if (evaluation.status === "failed") {
+    return (
+      <div className="flex h-[60vh] flex-col items-center justify-center gap-4">
+        <div className="flex h-16 w-16 items-center justify-center rounded-full bg-destructive/10">
+          <AlertCircle className="h-8 w-8 text-destructive" />
+        </div>
+        <h2 className="text-xl font-bold">We couldn&apos;t score this interview</h2>
+        <p className="text-sm text-muted-foreground">
+          The evaluator didn&apos;t return a usable result, so no score was given.
+        </p>
+        <Link href="/dashboard">
+          <Button type="button" variant="outline">
+            <ArrowLeft className="h-4 w-4" /> Dashboard
+          </Button>
+        </Link>
+      </div>
+    );
+  }
+
   const dims = evaluation.dimensions.map((d) => ({ key: d.key, label: d.label, score: d.score }));
 
   return (

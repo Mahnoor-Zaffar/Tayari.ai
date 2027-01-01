@@ -10,7 +10,7 @@ const mockInterviews: RecentInterview[] = [
     type: "coding",
     company: "Google",
     status: "completed",
-    overall_score: 85,
+    overall_score: 4.25,
     completed_at: "2025-06-15T10:00:00Z",
     created_at: "2025-06-14T10:00:00Z",
   },

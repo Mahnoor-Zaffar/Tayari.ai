@@ -15,22 +15,33 @@ interface ScoreCardProps {
 
 function verdictColor(verdict?: string): string {
   switch (verdict) {
-    case "hire": return "text-success";
-    case "lean_hire": return "text-warning";
-    case "lean_no_hire": return "text-orange-500";
-    case "no_hire": return "text-destructive";
-    default: return "text-muted-foreground";
+    case "hire":
+      return "text-success";
+    case "lean-hire":
+      return "text-warning";
+    case "lean-no-hire":
+      return "text-orange-500";
+    case "no-hire":
+      return "text-destructive";
+    default:
+      return "text-muted-foreground";
   }
 }
 
 function verdictLabel(verdict?: string): string {
   switch (verdict) {
-    case "hire": return "Hire";
-    case "lean_hire": return "Lean Hire";
-    case "lean_no_hire": return "Lean No-Hire";
-    case "no_hire": return "No Hire";
-    case "error": return "Error";
-    default: return "Pending";
+    case "hire":
+      return "Hire";
+    case "lean-hire":
+      return "Lean Hire";
+    case "lean-no-hire":
+      return "Lean No-Hire";
+    case "no-hire":
+      return "No Hire";
+    case "error":
+      return "Error";
+    default:
+      return "Pending";
   }
 }
 
@@ -48,16 +59,33 @@ export const ScoreCard = memo(function ScoreCard({
   return (
     <div className={cn("flex flex-col items-center gap-2", className)}>
       <div className="relative flex items-center justify-center">
-        <svg width={size === "lg" ? 140 : 100} height={size === "lg" ? 140 : 100} className="-rotate-90">
-          <circle cx="50%" cy="50%" r="54" fill="none" stroke="hsl(var(--muted))" strokeWidth="8"
-            transform={`scale(${size === "lg" ? 1.3 : 0.93})`} style={{ transformOrigin: "center" }} />
+        <svg
+          width={size === "lg" ? 140 : 100}
+          height={size === "lg" ? 140 : 100}
+          className="-rotate-90"
+        >
+          <circle
+            cx="50%"
+            cy="50%"
+            r="54"
+            fill="none"
+            stroke="var(--muted)"
+            strokeWidth="8"
+            transform={`scale(${size === "lg" ? 1.15 : 0.8})`}
+            style={{ transformOrigin: "center" }}
+          />
           <motion.circle
-            cx="50%" cy="50%" r="54" fill="none" stroke="hsl(var(--primary))" strokeWidth="8"
+            cx="50%"
+            cy="50%"
+            r="54"
+            fill="none"
+            stroke="var(--primary)"
+            strokeWidth="8"
             strokeLinecap="round"
             initial={{ strokeDasharray: circumference, strokeDashoffset: circumference }}
             animate={{ strokeDashoffset: offset }}
             transition={{ duration: 1.2, ease: "easeOut" }}
-            transform={`scale(${size === "lg" ? 1.3 : 0.93})`}
+            transform={`scale(${size === "lg" ? 1.15 : 0.8})`}
             style={{ transformOrigin: "center" }}
           />
         </svg>
@@ -72,7 +100,13 @@ export const ScoreCard = memo(function ScoreCard({
       </div>
       <span className="text-xs text-muted-foreground">{label}</span>
       {verdict && (
-        <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-semibold", verdictColor(verdict), "bg-current/10")}>
+        <span
+          className={cn(
+            "rounded-full px-2.5 py-0.5 text-xs font-semibold",
+            verdictColor(verdict),
+            "bg-current/10",
+          )}
+        >
           {verdictLabel(verdict)}
         </span>
       )}

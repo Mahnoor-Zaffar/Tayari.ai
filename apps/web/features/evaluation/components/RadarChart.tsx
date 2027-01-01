@@ -49,21 +49,24 @@ export const RadarChart = memo(function RadarChart({ dimensions, className }: Ra
               sides,
             )}
             fill="none"
-            stroke="hsl(var(--muted))"
+            stroke="var(--muted)"
             strokeWidth={0.5}
-            opacity={0.3}
+            opacity={0.9}
           />
         ))}
         {/* Data polygon */}
         <motion.polygon
-          points={polygonPoints(
-            dimensions.map(() => 0),
-            sides,
-          )}
+          initial={{
+            points: polygonPoints(
+              dimensions.map(() => 0),
+              sides,
+            ),
+          }}
           animate={{ points }}
           transition={{ duration: 1, ease: "easeOut" }}
-          fill="hsl(var(--primary) / 0.15)"
-          stroke="hsl(var(--primary))"
+          fill="var(--primary)"
+          fillOpacity={0.15}
+          stroke="var(--primary)"
           strokeWidth={2}
         />
         {/* Labels */}

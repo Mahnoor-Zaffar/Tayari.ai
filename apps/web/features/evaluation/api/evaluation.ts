@@ -27,7 +27,8 @@ export interface EvaluationData {
   strengths: string[];
   improvements: string[];
   recommendations: string[];
-  confidence: number;
+  confidence?: number;
+  status: string;
 }
 
 export interface InterviewData {

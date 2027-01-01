@@ -82,7 +82,7 @@ class AIOrchestrator:
         should proceed to wrap-up (question limit reached).
         """
         self._memory.append("user", answer)
-        self._transcript.commit_partial("user")
+        self._transcript.append_static("user", answer)
 
         if self._budget_exhausted or self._question_count >= self._max_questions():
             return None
