@@ -117,3 +117,20 @@ def test_ws_accepts_session_owner(app_ctx):
             data = ws.receive_json()
     assert data["type"] == "session.connected"
     assert data["payload"]["session_id"] == SESSION_ID
+
+
+@pytest.mark.parametrize("reconnect", [False, True])
+def test_ws_join_sends_state_and_current_question(app_ctx, reconnect):
+    """Regression: the opening question was only sent on reconnect, never on first join."""
+    service = _make_mock_service()
+    service.get_session.return_value["current_question"] = "Tell me about a hard bug."
+    app_ctx.dependency_overrides[get_session_service] = lambda: service
+    with TestClient(app_ctx) as client:
+        with client.websocket_connect(_ws_url()) as ws:
+            ws.send_json({"type": "session.join", "payload": {"token": VALID_TOKEN, "reconnect": reconnect}})
+            connected = ws.receive_json()
+            question = ws.receive_json()
+    assert connected["payload"] == {"session_id": SESSION_ID, "state": "active", "remaining_seconds": 1800}
+    assert question["type"] == "ai.question"
+    assert question["payload"]["text"] == "Tell me about a hard bug."
+    assert service.record_reconnect.called is reconnect

@@ -22,11 +22,11 @@ function verdictColor(v: string | null): string {
   switch (v) {
     case "hire":
       return "text-success";
-    case "lean_hire":
+    case "lean-hire":
       return "text-warning";
-    case "lean_no_hire":
+    case "lean-no-hire":
       return "text-orange-500";
-    case "no_hire":
+    case "no-hire":
       return "text-destructive";
     default:
       return "text-muted-foreground";
@@ -37,11 +37,11 @@ function verdictLabel(v: string | null): string {
   switch (v) {
     case "hire":
       return "Hire";
-    case "lean_hire":
+    case "lean-hire":
       return "Lean Hire";
-    case "lean_no_hire":
+    case "lean-no-hire":
       return "Lean No-Hire";
-    case "no_hire":
+    case "no-hire":
       return "No Hire";
     default:
       return "Pending";
@@ -243,7 +243,7 @@ function ScoreChart({
   return (
     <svg className="h-full w-full" preserveAspectRatio="none" viewBox="0 0 100 100">
       {[0, 25, 50, 75, 100].map((v) => (
-        <line key={v} x1={0} y1={v} x2={100} y2={v} stroke="hsl(var(--muted))" strokeWidth={0.3} />
+        <line key={v} x1={0} y1={v} x2={100} y2={v} stroke="var(--muted)" strokeWidth={0.3} />
       ))}
       {sorted.length > 1 && (
         <motion.polyline
@@ -252,7 +252,7 @@ function ScoreChart({
           transition={{ duration: 1, ease: "easeInOut" }}
           points={points}
           fill="none"
-          stroke="hsl(var(--primary))"
+          stroke="var(--primary)"
           strokeWidth={1.5}
           vectorEffect="non-scaling-stroke"
         />
@@ -260,7 +260,7 @@ function ScoreChart({
       {sorted.map((e, i) => {
         const x = (i / Math.max(sorted.length - 1, 1)) * 100;
         const y = 100 - ((e.overall_score ?? 0) / maxScore) * 100;
-        return <circle key={i} cx={x} cy={y} r={2} fill="hsl(var(--primary))" />;
+        return <circle key={i} cx={x} cy={y} r={2} fill="var(--primary)" />;
       })}
       <text x={0} y={105} className="fill-current text-[3px] text-muted-foreground">
         {first.created_at ? new Date(first.created_at).toLocaleDateString() : ""}

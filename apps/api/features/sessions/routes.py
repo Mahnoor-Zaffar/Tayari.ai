@@ -224,34 +224,26 @@ async def interview_websocket(
 
     logger.info("WebSocket authenticated: session=%s user=%s", session_id[:8], user_id)
 
-    is_reconnect = join_msg.payload.get("reconnect", False)
-    if is_reconnect:
+    if join_msg.payload.get("reconnect", False):
         service.record_reconnect(session_id)
+
+    # Every join gets the real state and the current question: a first join
+    # needs the opening question, a page reload or reconnect needs a replay.
+    await _send(
+        websocket,
+        "session.connected",
+        {
+            "session_id": session_id,
+            "state": session.get("state", "unknown"),
+            "remaining_seconds": session.get("remaining_seconds", 0),
+        },
+    )
+    current_question = session.get("current_question")
+    if current_question:
         await _send(
             websocket,
-            "session.connected",
-            {
-                "session_id": session_id,
-                "state": session.get("state", "unknown"),
-                "remaining_seconds": session.get("remaining_seconds", 0),
-            },
-        )
-        current_question = session.get("current_question")
-        current_question_type = session.get("current_question_type", "initial")
-        if current_question:
-            await _send(
-                websocket,
-                "ai.question",
-                {"id": 1, "text": current_question, "type": current_question_type},
-            )
-    else:
-        await _send(
-            websocket,
-            "session.connected",
-            {
-                "session_id": session_id,
-                "state": "connected",
-            },
+            "ai.question",
+            {"id": 1, "text": current_question, "type": session.get("current_question_type", "initial")},
         )
 
     heartbeat_task = asyncio.create_task(_heartbeat_sender(websocket, session_id, service))

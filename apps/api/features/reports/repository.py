@@ -68,7 +68,8 @@ class EvaluationRepository:
 
         evaluation = Evaluation(
             interview_id=UUID(result.interview_id),
-            overall_score=result.overall_score,
+            # No score rather than zero, so a failed run never drags averages down.
+            overall_score=None if result.status == "failed" else result.overall_score,
             dimension_scores={d.key: {"score": d.score, "evidence": d.evidence} for d in result.dimensions},
             question_scores=question_scores_data,
             hire_verdict=result.hire_verdict,
@@ -77,7 +78,7 @@ class EvaluationRepository:
             delta_vs_last=None,
             raw_evaluation=result.raw_evaluation,
             model_used=result.model_used,
-            status="completed",
+            status=result.status,
         )
         self._session.add(evaluation)
         await self._session.flush()
@@ -97,6 +98,30 @@ class EvaluationRepository:
             )
         )
         return result.scalar_one_or_none()
+
+    async def get_latest_submission(self, interview_id: UUID, user_id: UUID) -> dict | None:
+        """Return the candidate's last finished code submission as evaluator input."""
+        from features.code.models import Submission
+
+        result = await self._session.execute(
+            select(Submission)
+            .where(
+                Submission.interview_id == interview_id,
+                Submission.user_id == user_id,
+                Submission.status == "completed",
+            )
+            .order_by(Submission.created_at.desc())
+            .limit(1)
+        )
+        submission = result.scalar_one_or_none()
+        if submission is None:
+            return None
+        return {
+            "source_code": submission.source_code,
+            "test_results": submission.test_results or [],
+            "compiler_output": submission.compiler_output or "",
+            "execution_ms": submission.execution_ms,
+        }
 
     async def get_user_evaluations(self, user_id: UUID, limit: int = 20) -> list[Evaluation]:
         from features.interview.models import Interview

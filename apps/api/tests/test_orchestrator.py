@@ -209,3 +209,13 @@ class TestEvaluate:
         )
         assert result["overall_score"] == 4.0
         assert result["hire_verdict"] == "hire"
+
+
+class TestTranscript:
+    @pytest.mark.asyncio
+    async def test_candidate_answers_reach_the_transcript(self, orchestrator):
+        """Regression: answers were saved as empty strings, so blank text was scored."""
+        await orchestrator.generate_initial_question()
+        await orchestrator.process_answer("I would start with a cache.")
+        answers = [s["text"] for s in orchestrator._transcript.get_transcript() if s["speaker"] == "user"]
+        assert answers == ["I would start with a cache."]

@@ -57,8 +57,8 @@ class ScoreAggregator:
             dimensions,
             round(overall, 2),
             round(avg_confidence, 2),
-            all_strengths[:5],
-            all_improvements[:5],
+            list(dict.fromkeys(all_strengths))[:5],
+            list(dict.fromkeys(all_improvements))[:5],
         )
 
     def _compute_weighted(self, dimensions: list[DimensionScore]) -> float:

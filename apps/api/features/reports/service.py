@@ -8,10 +8,14 @@ from uuid import UUID
 from ai.gateway import get_model_gateway
 from core.errors import ConflictError
 from evaluation.pipeline import EvaluationPipeline
+from evaluation.recommendations import RecommendationService
+from evaluation.types import INTERVIEW_TYPE_DIMENSIONS, DimensionScore
 from features.interview.repository import InterviewRepository
 from features.reports.repository import EvaluationRepository
 
 logger = logging.getLogger(__name__)
+
+_DIMENSION_LABELS = {dim["key"]: dim["label"] for dims in INTERVIEW_TYPE_DIMENSIONS.values() for dim in dims}
 
 
 class EvaluationService:
@@ -47,6 +51,9 @@ class EvaluationService:
             raise ValueError("Interview not found")
 
         transcript = interview.transcript or []
+        code_submission = None
+        if interview.type == "coding":
+            code_submission = await self._eval_repo.get_latest_submission(interview_id, user_id)
 
         result = await self._pipeline.evaluate(
             interview_id=str(interview_id),
@@ -56,6 +63,7 @@ class EvaluationService:
             experience_level=interview.experience_level,
             transcript=transcript,
             language=interview.language or "",
+            code_submission=code_submission,
         )
 
         evaluation = await self._eval_repo.create_evaluation(result)
@@ -87,6 +95,7 @@ class EvaluationService:
             "improvements": result.improvements,
             "recommendations": result.recommendations,
             "confidence": result.confidence,
+            "status": result.status,
         }
 
     async def list_evaluations(self, user_id: UUID) -> list[dict]:
@@ -101,16 +110,34 @@ class EvaluationService:
 
     @staticmethod
     def _serialize_evaluation(evaluation) -> dict:
+        """Return a stored evaluation in the same shape as a fresh one.
+
+        Dimensions are stored as ``{key: {score, evidence}}``; clients expect
+        an ordered list with labels.
+        """
+        dimensions = [
+            DimensionScore(
+                key=key,
+                label=_DIMENSION_LABELS.get(key, key.replace("_", " ").title()),
+                score=float(data.get("score", 0)),
+                evidence=str(data.get("evidence", "")),
+            )
+            for key, data in (evaluation.dimension_scores or {}).items()
+        ]
         return {
             "id": str(evaluation.id),
             "evaluation_id": str(evaluation.id),
             "interview_id": str(evaluation.interview_id),
             "overall_score": evaluation.overall_score,
+            "overall_score_100": round((evaluation.overall_score or 0) * 20, 1),
             "hire_verdict": evaluation.hire_verdict,
-            "dimensions": evaluation.dimension_scores,
+            "dimensions": [
+                {"key": d.key, "label": d.label, "score": d.score, "evidence": d.evidence} for d in dimensions
+            ],
             "question_scores": evaluation.question_scores or [],
             "strengths": evaluation.strengths,
             "improvements": evaluation.improvements,
+            "recommendations": RecommendationService().generate_from_dimensions(dimensions) if dimensions else [],
             "status": evaluation.status,
             "created_at": evaluation.created_at.isoformat() if evaluation.created_at else None,
         }
