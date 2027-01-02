@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 690" role="img"
+ font-family="-apple-system,BlinkMacSystemFont,'Segoe UI','Noto Sans',Helvetica,Arial,sans-serif">
+<title>Tayari.ai architecture: a browser, one FastAPI process, its data stores and outside services</title>
+<defs><marker id="normal" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="#8c959f"/></marker><marker id="turn" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L8 4L0 8z" fill="#4f46e5"/></marker></defs>
+<rect x="300" y="36" width="570" height="484" rx="14" fill="#f6f8fa" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="324" y="70" font-size="17" fill="#1f2328" font-weight="600">FastAPI, one process</text>
+<text x="846" y="70" font-size="14" fill="#59636e" text-anchor="end">live interviews stay in memory</text>
+<path d="M200 137L330 137" fill="none" stroke="#4f46e5" stroke-width="2.5" marker-end="url(#turn)" marker-start="url(#turn)"/>
+<text x="256" y="128" font-size="13" fill="#59636e" text-anchor="middle">WebSocket</text>
+<path d="M200 257L330 257" fill="none" stroke="#8c959f" stroke-width="1.5" marker-end="url(#normal)"/>
+<text x="256" y="248" font-size="13" fill="#59636e" text-anchor="middle">HTTPS</text>
+<path d="M200 377L330 377" fill="none" stroke="#8c959f" stroke-width="1.5" marker-end="url(#normal)" marker-start="url(#normal)"/>
+<text x="256" y="368" font-size="13" fill="#59636e" text-anchor="middle">audio</text>
+<path d="M480 137L510 137" fill="none" stroke="#4f46e5" stroke-width="2.5" marker-end="url(#turn)"/>
+<path d="M660 137L690 137" fill="none" stroke="#4f46e5" stroke-width="2.5" marker-end="url(#turn)"/>
+<path d="M765 179L765 215" fill="none" stroke="#4f46e5" stroke-width="2.5" marker-end="url(#turn)"/>
+<path d="M840 257L970 257" fill="none" stroke="#4f46e5" stroke-width="2.5" marker-end="url(#turn)"/>
+<path d="M585 179L585 215" fill="none" stroke="#8c959f" stroke-width="1.5" marker-end="url(#normal)"/>
+<text x="620" y="202" font-size="13" fill="#59636e" text-anchor="middle">on finish</text>
+<path d="M660 257L690 257" fill="none" stroke="#8c959f" stroke-width="1.5" marker-end="url(#normal)"/>
+<path d="M405 299L405 317L765 317L765 335" fill="none" stroke="#8c959f" stroke-width="1.5" marker-end="url(#normal)"/>
+<path d="M840 377L970 377" fill="none" stroke="#8c959f" stroke-width="1.5" marker-end="url(#normal)"/>
+<path d="M405 419L405 487L970 487" fill="none" stroke="#8c959f" stroke-width="1.5" marker-end="url(#normal)" marker-start="url(#normal)"/>
+<path d="M435 520L435 575" fill="none" stroke="#8c959f" stroke-width="1.5" marker-end="url(#normal)"/>
+<path d="M630 520L630 575" fill="none" stroke="#8c959f" stroke-width="1.5" marker-end="url(#normal)"/>
+<path d="M795 520L795 575" fill="none" stroke="#8c959f" stroke-width="1.5" marker-end="url(#normal)"/>
+<rect x="30" y="95" width="170" height="324" rx="9" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.5"/>
+<text x="115.0" y="216.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">Browser</text>
+<text x="115.0" y="236.0" font-size="13" fill="#59636e" text-anchor="middle">Next.js 15, React 19</text>
+<text x="115.0" y="253.0" font-size="13" fill="#59636e" text-anchor="middle"></text>
+<text x="115.0" y="270.0" font-size="13" fill="#59636e" text-anchor="middle">interview room</text>
+<text x="115.0" y="287.0" font-size="13" fill="#59636e" text-anchor="middle">code editor</text>
+<text x="115.0" y="304.0" font-size="13" fill="#59636e" text-anchor="middle">reports</text>
+<rect x="330" y="95" width="150" height="84" rx="9" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.5"/>
+<text x="405.0" y="123.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">Session socket</text>
+<text x="405.0" y="143.0" font-size="13" fill="#59636e" text-anchor="middle">auth, owner check,</text>
+<text x="405.0" y="160.0" font-size="13" fill="#59636e" text-anchor="middle">10 messages/s</text>
+<rect x="510" y="95" width="150" height="84" rx="9" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.5"/>
+<text x="585.0" y="123.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">Session manager</text>
+<text x="585.0" y="143.0" font-size="13" fill="#59636e" text-anchor="middle">state machine,</text>
+<text x="585.0" y="160.0" font-size="13" fill="#59636e" text-anchor="middle">in memory</text>
+<rect x="690" y="95" width="150" height="84" rx="9" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.5"/>
+<text x="765.0" y="123.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">Orchestrator</text>
+<text x="765.0" y="143.0" font-size="13" fill="#59636e" text-anchor="middle">next question,</text>
+<text x="765.0" y="160.0" font-size="13" fill="#59636e" text-anchor="middle">token and cost caps</text>
+<rect x="330" y="215" width="150" height="84" rx="9" fill="#ffffff" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="405.0" y="243.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">REST API</text>
+<text x="405.0" y="263.0" font-size="13" fill="#59636e" text-anchor="middle">accounts, interviews,</text>
+<text x="405.0" y="280.0" font-size="13" fill="#59636e" text-anchor="middle">reports, code</text>
+<rect x="510" y="215" width="150" height="84" rx="9" fill="#ffffff" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="585.0" y="243.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">Evaluation jobs</text>
+<text x="585.0" y="263.0" font-size="13" fill="#59636e" text-anchor="middle">APScheduler,</text>
+<text x="585.0" y="280.0" font-size="13" fill="#59636e" text-anchor="middle">retries, validation</text>
+<rect x="690" y="215" width="150" height="84" rx="9" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.5"/>
+<text x="765.0" y="243.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">Model gateway</text>
+<text x="765.0" y="263.0" font-size="13" fill="#59636e" text-anchor="middle">model routing,</text>
+<text x="765.0" y="280.0" font-size="13" fill="#59636e" text-anchor="middle">usage records</text>
+<rect x="330" y="335" width="150" height="84" rx="9" fill="#ffffff" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="405.0" y="363.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">Voice relay</text>
+<text x="405.0" y="383.0" font-size="13" fill="#59636e" text-anchor="middle">speech to text,</text>
+<text x="405.0" y="400.0" font-size="13" fill="#59636e" text-anchor="middle">text to speech</text>
+<rect x="690" y="335" width="150" height="84" rx="9" fill="#ffffff" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="765.0" y="363.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">Code judge</text>
+<text x="765.0" y="383.0" font-size="13" fill="#59636e" text-anchor="middle">5 runs at a time,</text>
+<text x="765.0" y="400.0" font-size="13" fill="#59636e" text-anchor="middle">7 languages</text>
+<rect x="970" y="215" width="200" height="84" rx="9" fill="#eef2ff" stroke="#4f46e5" stroke-width="1.5"/>
+<text x="1070.0" y="243.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">OpenAI / OpenRouter</text>
+<text x="1070.0" y="263.0" font-size="13" fill="#59636e" text-anchor="middle">interviewer and</text>
+<text x="1070.0" y="280.0" font-size="13" fill="#59636e" text-anchor="middle">evaluator models</text>
+<rect x="970" y="335" width="200" height="84" rx="9" fill="#ffffff" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="1070.0" y="363.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">Docker sandbox</text>
+<text x="1070.0" y="383.0" font-size="13" fill="#59636e" text-anchor="middle">no network, read-only,</text>
+<text x="1070.0" y="400.0" font-size="13" fill="#59636e" text-anchor="middle">memory and process caps</text>
+<rect x="970" y="455" width="200" height="64" rx="9" fill="#ffffff" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="1070.0" y="482.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">Deepgram</text>
+<text x="1070.0" y="502.0" font-size="13" fill="#59636e" text-anchor="middle">live transcription</text>
+<rect x="330" y="575" width="210" height="84" rx="9" fill="#ffffff" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="435.0" y="603.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">PostgreSQL 17</text>
+<text x="435.0" y="623.0" font-size="13" fill="#59636e" text-anchor="middle">records, session events,</text>
+<text x="435.0" y="640.0" font-size="13" fill="#59636e" text-anchor="middle">job queue, AI usage</text>
+<rect x="560" y="575" width="140" height="84" rx="9" fill="#ffffff" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="630.0" y="603.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">Redis 7</text>
+<text x="630.0" y="623.0" font-size="13" fill="#59636e" text-anchor="middle">revoked tokens,</text>
+<text x="630.0" y="640.0" font-size="13" fill="#59636e" text-anchor="middle">rate limits</text>
+<rect x="720" y="575" width="150" height="84" rx="9" fill="#ffffff" stroke="#d1d9e0" stroke-width="1.5"/>
+<text x="795.0" y="603.0" font-size="16" fill="#1f2328" text-anchor="middle" font-weight="600">Object storage</text>
+<text x="795.0" y="623.0" font-size="13" fill="#59636e" text-anchor="middle">résumés and</text>
+<text x="795.0" y="640.0" font-size="13" fill="#59636e" text-anchor="middle">job descriptions</text>
+<path d="M30 630H62" fill="none" stroke="#4f46e5" stroke-width="2.5" marker-end="url(#turn)"/>
+<text x="72" y="635" font-size="14" fill="#59636e" >one interview turn</text>
+</svg>
